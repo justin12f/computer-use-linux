@@ -11,6 +11,9 @@ import gi
 gi.require_version("Gst", "1.0")
 from gi.repository import Gio, GLib, Gst
 
+TOKEN_FILE = os.path.join(
+    os.environ.get("XDG_CONFIG_HOME", os.path.expanduser("~/.config")),
+    "computer-use-linux", "screencast_restore_token")
 PORTAL = "org.freedesktop.portal.Desktop"
 PATH = "/org/freedesktop/portal/desktop"
 SC = "org.freedesktop.portal.ScreenCast"
@@ -57,15 +60,27 @@ class Capture:
             "handle_token": GLib.Variant("s", t),
             "session_handle_token": GLib.Variant("s", "s" + t)},)))
         self.session = d["session_handle"]
-        self.call("SelectSources", lambda t: GLib.Variant("(oa{sv})", (self.session, {
-            "handle_token": GLib.Variant("s", t),
+        opts = {
             "types": GLib.Variant("u", 1),          # monitor
             "cursor_mode": GLib.Variant("u", 2),    # cursor incrustado
-            "persist_mode": GLib.Variant("u", 2)})))  # recordar permiso
+            "persist_mode": GLib.Variant("u", 2)}   # recordar permiso
+        try:
+            tok = open(TOKEN_FILE).read().strip()
+            if tok:
+                opts["restore_token"] = GLib.Variant("s", tok)
+        except OSError:
+            pass
+        self.call("SelectSources", lambda t: GLib.Variant("(oa{sv})", (self.session, {
+            "handle_token": GLib.Variant("s", t), **opts})))
         d = self.call("Start", lambda t: GLib.Variant("(osa{sv})", (self.session, "", {
             "handle_token": GLib.Variant("s", t)})))
         self.node = d["streams"][0][0]
         self.restore = d.get("restore_token")
+        if self.restore:  # solo un identificador del permiso, no contiene imagen alguna
+            os.makedirs(os.path.dirname(TOKEN_FILE), exist_ok=True)
+            with open(TOKEN_FILE, "w") as f:
+                f.write(self.restore)
+            os.chmod(TOKEN_FILE, 0o600)
         fdl = Gio.UnixFDList()
         res, out_fds = self.bus.call_with_unix_fd_list_sync(
             PORTAL, PATH, SC, "OpenPipeWireRemote",

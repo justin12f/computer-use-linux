@@ -6,7 +6,10 @@ Entrada: mouse/teclado virtuales por uinput.
 Las coordenadas son las de la imagen que devuelve `screenshot`.
 """
 import atexit
+import collections
 import io
+import re
+import threading
 import subprocess
 import sys
 import time
@@ -19,6 +22,7 @@ import gi
 gi.require_version('Gst', '1.0')
 from gi.repository import Gst  # noqa: E402
 
+from cu_commands import parse
 from cu_input import Input
 from cu_screen import Stream
 
@@ -132,22 +136,113 @@ def key(combo: str) -> list:
     return after(mark)
 
 
-@mcp.tool()
-def type_text(text: str) -> list:
-    """Escribe texto en el elemento enfocado. ASCII va por teclas; con acentos o
-    Unicode se pega vía portapapeles (wl-copy + ctrl+v)."""
-    mark = stream.version
+def _type(text: str):
+    """Escribe texto: teclas si es ASCII simple; si no, portapapeles + ctrl+v."""
     if text.isascii():
         try:
             inp.type_text(text)
-            return after(mark)
+            return
         except ValueError:
             pass
     subprocess.run(["wl-copy"], input=text.encode(), check=True,
                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     time.sleep(0.15)  # que el compositor registre la selección antes de pegar
     inp.key("ctrl+v")
+
+
+@mcp.tool()
+def type_text(text: str) -> list:
+    """Escribe texto en el elemento enfocado. ASCII simple va por teclas; con acentos o
+    símbolos se pega vía portapapeles (wl-copy + ctrl+v)."""
+    mark = stream.version
+    _type(text)
     return after(mark)
+
+
+# ---------------------------------------------------------------- voz local
+voice = {"listener": None, "whisper": None, "wake": "claude"}
+inbox = collections.deque(maxlen=20)
+WAKE_VARIANTS = r"(?:claude|clode|claud|cloud|clod|clau|cló|clo)"
+
+
+def run_local(action, arg):
+    if action == "key":
+        inp.key(arg)
+    elif action == "scroll":
+        inp.scroll(arg)
+    elif action == "type":
+        _type(arg)
+    elif action == "open":
+        inp.key("super"); time.sleep(0.6)
+        _type(arg); time.sleep(0.7)
+        inp.key("enter")
+    elif action == "stop":
+        voice["listener"].stop()
+
+
+def on_voice(text: str, secs: float):
+    wake = voice["wake"]
+    rest = text.strip()
+    if wake:
+        m = re.match(rf"^\W*(?:oye|hey|ok|okay)?\W*{WAKE_VARIANTS}\b\W*", rest, re.IGNORECASE)
+        if not m:
+            return  # sin palabra de activación: se ignora y no se guarda
+        rest = rest[m.end():]
+    act = parse(rest)
+    if act:
+        t0 = time.monotonic()
+        try:
+            run_local(*act)
+        except Exception as e:  # noqa: BLE001
+            print(f"[voz] error ejecutando {act}: {e}", file=sys.stderr)
+        print(f"[voz] {act} transcripción={secs*1000:.0f}ms ejecución={(time.monotonic()-t0)*1000:.0f}ms",
+              file=sys.stderr)
+    elif rest.strip():
+        inbox.append(rest.strip())
+        print("[voz] para Claude (bandeja)", file=sys.stderr)
+
+
+@mcp.tool()
+def voice_start(wake_word: str = "claude") -> str:
+    """Activa el micrófono con Whisper local (audio solo en RAM). Con palabra de
+    activación (por defecto 'claude'): las frases que no la lleven se ignoran. Las
+    órdenes simples (baja, sube, copia, pega, abre X, escribe X...) se ejecutan al
+    instante sin modelo; el resto llega a `voice_inbox`. wake_word='' la desactiva."""
+    from cu_voice import Listener, Whisper
+    if voice["listener"] and voice["listener"].running:
+        return "ya está escuchando"
+    voice["wake"] = wake_word.strip()
+    if not voice["whisper"]:
+        voice["whisper"] = Whisper()
+    voice["listener"] = Listener(on_voice, voice["whisper"])
+    voice["listener"].start()
+    return f"escuchando (palabra de activación: {voice['wake'] or 'ninguna'})"
+
+
+@mcp.tool()
+def voice_stop() -> str:
+    """Apaga el micrófono y descarta el audio pendiente."""
+    if voice["listener"]:
+        voice["listener"].stop()
+    return "micrófono apagado"
+
+
+@mcp.tool()
+def voice_inbox() -> list:
+    """Frases dichas por el usuario que no eran una orden local (solo texto)."""
+    out = list(inbox)
+    inbox.clear()
+    return out
+
+
+def _stop_voice():
+    if voice["listener"]:
+        voice["listener"].stop()
+    if voice["whisper"]:
+        voice["whisper"].close()
+
+
+atexit.register(_stop_voice)
 
 
 if __name__ == "__main__":
