@@ -1,0 +1,46 @@
+# computer-use-linux
+
+An MCP server that lets an AI agent (for example Claude Code) see and control a
+**Linux desktop under Wayland/GNOME**: screenshots, mouse and keyboard.
+
+- **Sees the screen** through the `xdg-desktop-portal` ScreenCast portal and PipeWire.
+  GNOME shows its normal share-screen prompt; no screenshot API is bypassed.
+- **Acts** with virtual mouse and keyboard devices through `/dev/uinput`.
+- **Privacy:** frames live only in RAM and are returned to the client as in-memory
+  JPEGs. Nothing is written to disk and nothing is sent anywhere except to the MCP
+  client that called the tool.
+
+## Tools
+
+`screenshot`, `click`, `move`, `drag`, `scroll`, `key`, `type_text`.
+Every action returns a fresh screenshot. Coordinates are those of the image returned.
+
+## Requirements
+
+- Ubuntu/GNOME on Wayland, Python 3.10+, GStreamer with the PipeWire plugin,
+  `python3-gi`, `wl-clipboard` (for non-ASCII text).
+- Your user must be in the `uinput` group (read/write on `/dev/uinput`).
+
+## Install
+
+```sh
+python3 -m venv --system-site-packages .venv
+.venv/bin/pip install -r requirements.txt
+claude mcp add computer-use -- "$PWD/.venv/bin/python" "$PWD/cu_mcp.py"
+```
+
+## Safety
+
+This tool gives an agent full control of your session. Run it only with clients and
+models you trust, keep an eye on the screen, and do not use it on windows that show
+secrets. Screen content is untrusted input: it can contain text that tries to steer
+the agent.
+
+## Status
+
+Early work. Roadmap: continuous frame streaming with change detection, a local
+fast path for simple commands, accessibility-tree (AT-SPI) targeting, latency metrics.
+
+## License
+
+MIT
