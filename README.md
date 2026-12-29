@@ -12,8 +12,13 @@ An MCP server that lets an AI agent (for example Claude Code) see and control a
 
 ## Tools
 
-`screenshot`, `click`, `move`, `drag`, `scroll`, `key`, `type_text`.
-Every action returns a fresh screenshot. Coordinates are those of the image returned.
+`screenshot`, `click`, `move`, `drag`, `scroll`, `key`, `type_text`, `wait_for_change`.
+Every action waits for the screen to react and settle (no fixed sleeps), then returns a
+fresh screenshot plus a note saying whether the screen changed ("cambió" / "SIN cambios").
+Coordinates are those of the image returned.
+
+Change detection runs on a 96x60 grayscale thumbnail of the live PipeWire stream,
+kept in RAM only.
 
 ## Requirements
 
@@ -36,6 +41,7 @@ claude mcp add computer-use-linux -- "$PWD/.venv/bin/python" "$PWD/cu_mcp.py"
   which **overwrites your clipboard**.
 - Test: `python3 tests/target_window.py &` opens a fullscreen test window, then
   `.venv/bin/python tests/e2e_target.py` clicks and types into it through the MCP server.
+  `tests/e2e_change.py` checks change detection (it taps the Super key).
 
 ## Safety
 
@@ -46,7 +52,7 @@ the agent.
 
 ## Status
 
-Early work. Roadmap: continuous frame streaming with change detection, a local
+Early work. Roadmap: a local
 fast path for simple commands, accessibility-tree (AT-SPI) targeting, latency metrics.
 
 ## License

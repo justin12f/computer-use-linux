@@ -62,9 +62,16 @@ def px(x, y):
     return x * shot.scale, y * shot.scale
 
 
-def after() -> Image:
-    time.sleep(SETTLE)
-    return shot()
+def after(mark: int):
+    """Espera a que la pantalla reaccione (máx. 0.6 s) y se asiente (máx. 1.5 s)
+    en vez de una pausa fija. Devuelve la captura y si hubo cambio."""
+    t0 = time.monotonic()
+    changed = stream.wait_change(mark, 0.6)
+    stream.wait_stable(0.15, 1.5)
+    ms = round((time.monotonic() - t0) * 1000)
+    print(f"[cu] changed={changed} wait={ms}ms", file=sys.stderr)
+    note = f"pantalla {'cambió' if changed else 'SIN cambios'} ({ms} ms)"
+    return [note, shot()]
 
 
 @mcp.tool()
@@ -74,58 +81,73 @@ def screenshot() -> Image:
 
 
 @mcp.tool()
-def click(x: int, y: int, button: str = "left", count: int = 1) -> Image:
+def wait_for_change(timeout: float = 5.0) -> list:
+    """Espera hasta `timeout` s a que la pantalla cambie y se asiente (p. ej. tras
+    abrir una página). Devuelve la captura y si hubo cambio."""
+    changed = stream.wait_change(stream.version, min(timeout, 30.0))
+    stream.wait_stable(0.2, 2.0)
+    return [f"pantalla {'cambió' if changed else 'SIN cambios'}", shot()]
+
+
+@mcp.tool()
+def click(x: int, y: int, button: str = "left", count: int = 1) -> list:
     """Clic en (x, y) de la imagen. button: left|right|middle. count=2 es doble clic."""
+    mark = stream.version
     inp.click(*px(x, y), button=button, count=count)
-    return after()
+    return after(mark)
 
 
 @mcp.tool()
-def move(x: int, y: int) -> Image:
+def move(x: int, y: int) -> list:
     """Mueve el puntero a (x, y) sin hacer clic."""
+    mark = stream.version
     inp.move(*px(x, y))
-    return after()
+    return after(mark)
 
 
 @mcp.tool()
-def drag(x1: int, y1: int, x2: int, y2: int) -> Image:
+def drag(x1: int, y1: int, x2: int, y2: int) -> list:
     """Arrastra con el botón izquierdo de (x1, y1) a (x2, y2)."""
+    mark = stream.version
     inp.drag(*px(x1, y1), *px(x2, y2))
-    return after()
+    return after(mark)
 
 
 @mcp.tool()
-def scroll(clicks: int, x: int | None = None, y: int | None = None) -> Image:
+def scroll(clicks: int, x: int | None = None, y: int | None = None) -> list:
     """Rueda: positivo sube, negativo baja. Opcionalmente sobre (x, y)."""
+    mark = stream.version
     if x is not None and y is not None:
         inp.move(*px(x, y))
-        time.sleep(0.05)
+        time.sleep(0.15)
     inp.scroll(clicks)
-    return after()
+    return after(mark)
 
 
 @mcp.tool()
-def key(combo: str) -> Image:
+def key(combo: str) -> list:
     """Tecla o combinación, p. ej. 'enter', 'ctrl+l', 'super', 'alt+tab', 'f5'."""
+    mark = stream.version
     inp.key(combo)
-    return after()
+    return after(mark)
 
 
 @mcp.tool()
-def type_text(text: str) -> Image:
+def type_text(text: str) -> list:
     """Escribe texto en el elemento enfocado. ASCII va por teclas; con acentos o
     Unicode se pega vía portapapeles (wl-copy + ctrl+v)."""
+    mark = stream.version
     if text.isascii():
         try:
             inp.type_text(text)
-            return after()
+            return after(mark)
         except ValueError:
             pass
     subprocess.run(["wl-copy"], input=text.encode(), check=True,
                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     time.sleep(0.15)  # que el compositor registre la selección antes de pegar
     inp.key("ctrl+v")
-    return after()
+    return after(mark)
 
 
 if __name__ == "__main__":
