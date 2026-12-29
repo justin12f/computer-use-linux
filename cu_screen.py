@@ -66,7 +66,8 @@ class Capture:
             "persist_mode": GLib.Variant("u", 2)}   # recordar permiso
         try:
             tok = open(TOKEN_FILE).read().strip()
-            if tok:
+            import re
+            if re.fullmatch(r"[0-9a-fA-F-]{36}", tok):
                 opts["restore_token"] = GLib.Variant("s", tok)
         except OSError:
             pass
@@ -121,7 +122,7 @@ class Stream(Capture):
         self.version = 0          # sube cada vez que la pantalla cambia de verdad
         self.last_change = 0.0    # time.monotonic() del último cambio
         self.pipe = Gst.parse_launch(
-            f"pipewiresrc fd={self.fd} path={self.node} ! tee name=t "
+            f"pipewiresrc fd={self.fd} path={self.node} keepalive-time=250 ! tee name=t "
             "t. ! queue leaky=2 max-size-buffers=1 ! videoconvert ! video/x-raw,format=RGB ! "
             "appsink name=sink emit-signals=true max-buffers=1 drop=true sync=false "
             "t. ! queue leaky=2 max-size-buffers=1 ! videoconvert ! videoscale ! "

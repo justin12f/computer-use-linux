@@ -8,6 +8,7 @@ Las coordenadas son las de la imagen que devuelve `screenshot`.
 import atexit
 import collections
 import io
+import os
 import re
 import threading
 import subprocess
@@ -29,9 +30,30 @@ from cu_screen import Stream
 MAX_W = 1280
 SETTLE = 0.35
 
-stream = Stream()
-stream.start()
-stream.begin()
+def open_stream():
+    """Abre la captura. Si el permiso guardado ya no sirve (no llegan fotogramas),
+    lo borra y pide uno nuevo una sola vez."""
+    from cu_screen import TOKEN_FILE
+    for attempt in (1, 2):
+        st = Stream()
+        try:
+            st.start()
+            st.begin()
+            st.frame(timeout=6.0)
+            return st
+        except Exception:  # noqa: BLE001
+            if getattr(st, "pipe", None):
+                st.pipe.set_state(Gst.State.NULL)
+            if attempt == 2:
+                raise
+            print("[cu] permiso guardado sin fotogramas; se pedirá de nuevo", file=sys.stderr)
+            try:
+                os.remove(TOKEN_FILE)
+            except OSError:
+                pass
+
+
+stream = open_stream()
 W, H, _ = stream.frame()
 inp = Input(W, H)
 mcp = MCPServer("computer-use-linux")
