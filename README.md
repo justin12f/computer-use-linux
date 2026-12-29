@@ -34,6 +34,11 @@ python3 -m venv --system-site-packages .venv
 claude mcp add computer-use-linux -- "$PWD/.venv/bin/python" "$PWD/cu_mcp.py"
 ```
 
+## Kit: always-ready laptop
+
+`kit/setup.sh` leaves a Linux laptop ready for Claude Code: no suspend, Remote Control
+in tmux, and the Obscura browser as an MCP server. See [kit/README.md](kit/README.md).
+
 ## Notes
 
 - `type_text` uses real key presses for plain ASCII letters and digits. Anything else
