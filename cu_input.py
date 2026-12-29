@@ -52,7 +52,7 @@ class Input:
 
     def click(self, x, y, button="left", count=1):
         self.move(x, y)
-        time.sleep(0.03)
+        time.sleep(0.15)  # el compositor debe aplicar el movimiento antes del clic
         for _ in range(count):
             self.mouse.write(e.EV_KEY, BUTTONS[button], 1); self.mouse.syn()
             self.mouse.write(e.EV_KEY, BUTTONS[button], 0); self.mouse.syn()

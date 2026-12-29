@@ -29,6 +29,14 @@ python3 -m venv --system-site-packages .venv
 claude mcp add computer-use-linux -- "$PWD/.venv/bin/python" "$PWD/cu_mcp.py"
 ```
 
+## Notes
+
+- `type_text` uses real key presses for plain ASCII letters and digits. Anything else
+  (accents, punctuation, symbols) goes through the clipboard (`wl-copy` + `ctrl+v`),
+  which **overwrites your clipboard**.
+- Test: `python3 tests/target_window.py &` opens a fullscreen test window, then
+  `.venv/bin/python tests/e2e_target.py` clicks and types into it through the MCP server.
+
 ## Safety
 
 This tool gives an agent full control of your session. Run it only with clients and

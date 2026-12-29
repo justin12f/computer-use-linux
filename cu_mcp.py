@@ -5,6 +5,7 @@ Captura: portal ScreenCast + PipeWire, solo en RAM (JPEG en memoria, nunca a dis
 Entrada: mouse/teclado virtuales por uinput.
 Las coordenadas son las de la imagen que devuelve `screenshot`.
 """
+import atexit
 import io
 import subprocess
 import sys
@@ -12,6 +13,11 @@ import time
 
 from mcp.server.mcpserver import Image, MCPServer
 from PIL import Image as PILImage
+
+import gi
+
+gi.require_version('Gst', '1.0')
+from gi.repository import Gst  # noqa: E402
 
 from cu_input import Input
 from cu_screen import Stream
@@ -25,6 +31,17 @@ stream.begin()
 W, H, _ = stream.frame()
 inp = Input(W, H)
 mcp = MCPServer("computer-use-linux")
+
+
+def _cleanup():
+    try:
+        stream.pipe.set_state(Gst.State.NULL)
+        inp.close()
+    except Exception:
+        pass
+
+
+atexit.register(_cleanup)
 
 
 def shot() -> Image:
@@ -104,7 +121,9 @@ def type_text(text: str) -> Image:
             return after()
         except ValueError:
             pass
-    subprocess.run(["wl-copy"], input=text.encode(), check=True)
+    subprocess.run(["wl-copy"], input=text.encode(), check=True,
+                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    time.sleep(0.15)  # que el compositor registre la selección antes de pegar
     inp.key("ctrl+v")
     return after()
 
