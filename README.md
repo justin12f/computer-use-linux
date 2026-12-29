@@ -26,7 +26,7 @@ Every action returns a fresh screenshot. Coordinates are those of the image retu
 ```sh
 python3 -m venv --system-site-packages .venv
 .venv/bin/pip install -r requirements.txt
-claude mcp add computer-use -- "$PWD/.venv/bin/python" "$PWD/cu_mcp.py"
+claude mcp add computer-use-linux -- "$PWD/.venv/bin/python" "$PWD/cu_mcp.py"
 ```
 
 ## Safety
